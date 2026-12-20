@@ -18,14 +18,19 @@ namespace FileManager.Services
         private readonly IConfigurationService _configurationService;
         private readonly ILoggingService _loggingService;
         private readonly Action<int> _progressCallback;
+        private readonly bool _interactive;
 
+        /// <param name="interactive">
+        /// False for unattended runs: no dialogs are shown, and a failure to read the codes file is thrown to the caller.
+        /// </param>
         public ExcelService(
             string basePath,
             string excelPath,
             IFileService fileService,
             IConfigurationService configurationService,
             ILoggingService loggingService,
-            Action<int> progressCallback = null)
+            Action<int> progressCallback = null,
+            bool interactive = true)
         {
             _basePath = basePath;
             _excelPath = excelPath;
@@ -33,6 +38,7 @@ namespace FileManager.Services
             _configurationService = configurationService;
             _loggingService = loggingService;
             _progressCallback = progressCallback;
+            _interactive = interactive;
         }
 
         public void SetExcelNames(List<string> checkedItems)
@@ -220,7 +226,16 @@ namespace FileManager.Services
             {
                 // Force-disable macros in opened workbooks. Excel COM default is msoAutomationSecurityLow, which runs VBA silently.
                 xlApp.AutomationSecurity = Microsoft.Office.Core.MsoAutomationSecurity.msoAutomationSecurityForceDisable;
-                xlWorkbook = xlApp.Workbooks.Open(_excelPath);
+                if (_interactive)
+                {
+                    xlWorkbook = xlApp.Workbooks.Open(_excelPath);
+                }
+                else
+                {
+                    // Nobody can answer Excel prompts (file in use, update links, save changes)
+                    xlApp.DisplayAlerts = false;
+                    xlWorkbook = xlApp.Workbooks.Open(_excelPath, UpdateLinks: 0, ReadOnly: true);
+                }
                 xlApp.Visible = false;
                 xlWorksheet = (Excel._Worksheet)xlWorkbook.Sheets[1];
                 xlRange = xlWorksheet.UsedRange;
@@ -233,9 +248,16 @@ namespace FileManager.Services
             catch (Exception ex)
             {
                 _loggingService.LogError($"Error reading Excel file: {_excelPath}", ex);
-                MessageBox.Show($"Error reading Excel file: {ex.Message}");
+                if (_interactive)
+                {
+                    MessageBox.Show($"Error reading Excel file: {ex.Message}");
+                }
                 xlWorkbook?.Close();
                 xlApp?.Quit();
+                if (!_interactive)
+                {
+                    throw;
+                }
                 return new object[0, 0];
             }
             finally

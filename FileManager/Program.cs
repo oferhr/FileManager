@@ -20,8 +20,14 @@ namespace FileManager
         /// (Excel and Outlook) used throughout the application.
         /// </remarks>
         [STAThread]
-        static void Main()
+        static int Main(string[] args)
         {
+            // Headless mode for Task Scheduler, e.g. "FileManager.exe /excelnames"
+            if (args.Length > 0 && CommandLineRunner.IsSwitch(args[0]))
+            {
+                return CommandLineRunner.Run(args[0]);
+            }
+
             // Enable visual styles for modern Windows UI rendering
             Application.EnableVisualStyles();
 
@@ -30,6 +36,7 @@ namespace FileManager
 
             // Start the application with Form1 as the main window
             Application.Run(new Form1());
+            return 0;
         }
     }
 }
